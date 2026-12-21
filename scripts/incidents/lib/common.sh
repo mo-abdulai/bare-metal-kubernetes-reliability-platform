@@ -30,7 +30,16 @@ SCENARIOS=(
   unbound-pvc
   init-container-failure
   runtime-error
+  pod-pending
+  dns-resolution
+  deployment-unavailable
+  high-cpu
+  high-memory
+  deployment-rollback
+  api-unavailable
   argocd-drift
+  argocd-degraded
+  node-not-ready
 )
 
 AUTOMATIC_SCENARIOS=(
@@ -47,6 +56,13 @@ AUTOMATIC_SCENARIOS=(
   unbound-pvc
   init-container-failure
   runtime-error
+  pod-pending
+  dns-resolution
+  deployment-unavailable
+  high-cpu
+  high-memory
+  deployment-rollback
+  api-unavailable
 )
 
 is_scenario() {
@@ -165,8 +181,12 @@ scenario_loki_signal() {
 }
 
 ensure_namespace() {
-  kubectl_cmd create namespace "${CHAOS_NAMESPACE}" --dry-run=client -o yaml \
-    | kubectl_cmd apply -f -
+  # Only create the namespace when it is missing. When GitOps already owns it,
+  # re-applying it here would overwrite Argo CD's last-applied state and cause drift.
+  if ! kubectl_cmd get namespace "${CHAOS_NAMESPACE}" >/dev/null 2>&1; then
+    kubectl_cmd create namespace "${CHAOS_NAMESPACE}" --dry-run=client -o yaml \
+      | kubectl_cmd apply -f -
+  fi
   kubectl_cmd label namespace "${CHAOS_NAMESPACE}" \
     opspulse.io/incident-test=true \
     opspulse.io/purpose=incident-reproduction \
@@ -190,6 +210,64 @@ ${KUBECTL_CMD} get svc -n ${CHAOS_NAMESPACE}
 ${KUBECTL_CMD} get endpoints -n ${CHAOS_NAMESPACE}
 ${KUBECTL_CMD} get endpointslice -n ${CHAOS_NAMESPACE}
 ${KUBECTL_CMD} get pods --show-labels -n ${CHAOS_NAMESPACE}
+EOF
+      ;;
+    pod-pending)
+      cat <<EOF
+${KUBECTL_CMD} get deployment,replicaset,pods -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}") -o wide
+${KUBECTL_CMD} describe pod -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}")
+${KUBECTL_CMD} get pods -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}") -o jsonpath='{.items[0].spec.nodeSelector}'
+${KUBECTL_CMD} get nodes --show-labels
+EOF
+      ;;
+    dns-resolution)
+      cat <<EOF
+${KUBECTL_CMD} logs -n ${CHAOS_NAMESPACE} opspulse-chaos-dns-resolution --tail=20
+${KUBECTL_CMD} exec -n ${CHAOS_NAMESPACE} opspulse-chaos-dns-resolution -- cat /etc/resolv.conf
+${KUBECTL_CMD} get pod -n ${CHAOS_NAMESPACE} opspulse-chaos-dns-resolution -o jsonpath='{.spec.dnsPolicy} {.spec.dnsConfig}'
+${KUBECTL_CMD} get pods -n kube-system -l k8s-app=kube-dns
+${KUBECTL_CMD} get svc -n kube-system kube-dns
+EOF
+      ;;
+    deployment-unavailable)
+      cat <<EOF
+${KUBECTL_CMD} get deployment opspulse-chaos-deployment-unavailable -n ${CHAOS_NAMESPACE}
+${KUBECTL_CMD} describe deployment opspulse-chaos-deployment-unavailable -n ${CHAOS_NAMESPACE}
+${KUBECTL_CMD} get pods -n ${CHAOS_NAMESPACE} -l app=opspulse-chaos-deployment-unavailable -o wide
+${KUBECTL_CMD} get endpoints opspulse-chaos-deployment-unavailable -n ${CHAOS_NAMESPACE} -o yaml
+${KUBECTL_CMD} get events -n ${CHAOS_NAMESPACE} --sort-by=.lastTimestamp
+EOF
+      ;;
+    high-cpu)
+      cat <<EOF
+${KUBECTL_CMD} top pods -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}")
+${KUBECTL_CMD} top nodes
+${KUBECTL_CMD} get pods -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}") -o jsonpath='{.items[0].spec.containers[0].resources}'
+${KUBECTL_CMD} logs -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}") --tail=5
+EOF
+      ;;
+    high-memory)
+      cat <<EOF
+${KUBECTL_CMD} top pods -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}")
+${KUBECTL_CMD} top nodes
+${KUBECTL_CMD} get pods -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}") -o jsonpath='{.items[0].spec.containers[0].resources}'
+${KUBECTL_CMD} get pods -n ${CHAOS_NAMESPACE} -l $(resource_selector "${scenario}") -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}'
+EOF
+      ;;
+    deployment-rollback)
+      cat <<EOF
+${KUBECTL_CMD} rollout status deployment/opspulse-chaos-deployment-rollback -n ${CHAOS_NAMESPACE} --timeout=5s
+${KUBECTL_CMD} rollout history deployment/opspulse-chaos-deployment-rollback -n ${CHAOS_NAMESPACE}
+${KUBECTL_CMD} get replicasets,pods -n ${CHAOS_NAMESPACE} -l app=opspulse-chaos-deployment-rollback -o wide
+${KUBECTL_CMD} get deployment opspulse-chaos-deployment-rollback -n ${CHAOS_NAMESPACE} -o jsonpath='{.spec.template.spec.containers[0].image}'
+EOF
+      ;;
+    api-unavailable)
+      cat <<EOF
+${KUBECTL_CMD} get deployment opspulse-chaos-api -n ${CHAOS_NAMESPACE}
+${KUBECTL_CMD} get endpoints opspulse-chaos-api -n ${CHAOS_NAMESPACE}
+${KUBECTL_CMD} logs -n ${CHAOS_NAMESPACE} opspulse-chaos-api-client --tail=10
+${KUBECTL_CMD} describe service opspulse-chaos-api -n ${CHAOS_NAMESPACE}
 EOF
       ;;
     *)

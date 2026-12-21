@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: opspulse-runner
+  namespace: opspulse
+  labels:
+    app: opspulse-runner
+    app.kubernetes.io/name: opspulse-runner
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/part-of: bare-metal-kubernetes-reliability-platform
+spec:
+  type: ClusterIP
+  selector:
+    app: opspulse-runner
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

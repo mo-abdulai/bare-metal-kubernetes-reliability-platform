@@ -1,6 +1,10 @@
 <!-- category: Networking -->
 <!-- signals: DNSConfigForming, DNS resolution, CoreDNS -->
-<!-- last_updated: 2026-08-23 -->
+<!-- last_updated: 2026-12-08 -->
+<!-- reproducible: true -->
+<!-- reproduction_command: ./scripts/incidents/incident.sh dns-resolution -->
+<!-- cleanup_command: ./scripts/incidents/cleanup.sh dns-resolution -->
+<!-- expected_signals: DNS_LOOKUP_FAILED logs, readiness probe failure, Ready false -->
 # Runbook: DNS Resolution
 
 ## Purpose
@@ -54,3 +58,32 @@ Escalate if DNS breaks service discovery for OpsPulse or monitoring.
 ## Prevention
 
 - Keep host resolver configuration simple on cluster nodes.
+
+## Reproduction / Validation
+
+This incident can be safely reproduced using the OpsPulse incident framework.
+
+Reproduction commands are intended only for the dedicated OpsPulse test namespace and must not be applied directly to production workloads.
+
+```bash
+./scripts/incidents/incident.sh dns-resolution
+```
+
+Expected observations:
+
+- Pod `opspulse-chaos-dns-resolution` is `Running` but not Ready.
+- Container logs repeat `DNS_LOOKUP_FAILED kubernetes.default.svc.cluster.local`.
+- Readiness probe failure events appear for the Pod.
+- CoreDNS Pods in `kube-system` remain healthy, so the fault is in the Pod's DNS configuration.
+
+Practice:
+
+- Read `/etc/resolv.conf` inside the Pod with `kubectl exec` and compare the nameserver with the `kube-dns` Service IP.
+- Inspect the Pod's `dnsPolicy` and `dnsConfig`.
+- Explain why `dnsPolicy: None` bypasses cluster DNS, and what `ClusterFirst` would do instead.
+
+Cleanup:
+
+```bash
+./scripts/incidents/cleanup.sh dns-resolution
+```

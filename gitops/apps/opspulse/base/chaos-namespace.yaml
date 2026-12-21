@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: opspulse-chaos
+  labels:
+    app.kubernetes.io/name: opspulse-chaos
+    app.kubernetes.io/part-of: bare-metal-kubernetes-reliability-platform
+    # Must match the labels scripts/incidents/lib/common.sh ensure_namespace sets.
+    opspulse.io/incident-test: "true"
+    opspulse.io/purpose: incident-reproduction

@@ -46,8 +46,9 @@ Current verified-by-source capabilities include:
 - custom Grafana dashboard and Prometheus alert rules
 - GitOps manifests for Argo CD declarative delivery
 - Argo CD Application status surfaced through the OpsPulse API and frontend
+- in-browser runbook terminal: a separate `opspulse-runner` service runs allow-listed incident scenario scripts and streams their output to the runbook page
 
-See [`apps/frontend/README.md`](apps/frontend/README.md), [`apps/api/README.md`](apps/api/README.md), and [`docs/application/`](docs/application/) for local development, Docker usage, Kubernetes deployment files, and service-discovery details.
+See [`apps/frontend/README.md`](apps/frontend/README.md), [`apps/api/README.md`](apps/api/README.md), [`apps/runner/README.md`](apps/runner/README.md), and [`docs/application/`](docs/application/) for local development, Docker usage, Kubernetes deployment files, and service-discovery details.
 
 Phase 6 monitoring configuration is maintained in [`platform/monitoring/`](platform/monitoring/).
 

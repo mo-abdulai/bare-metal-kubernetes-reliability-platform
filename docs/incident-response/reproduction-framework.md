@@ -44,6 +44,7 @@ The framework:
 - Does not stop host services.
 - Does not change node taints automatically.
 - Does not reference real Secrets.
+- Does not modify CoreDNS; the `dns-resolution` scenario only misconfigures DNS inside its own test Pod.
 - Does not run uncontrolled load tests.
 
 The `node-taint` scenario is manual-only because changing real node taints is not safe as an automatic test.
@@ -124,6 +125,16 @@ OPSPULSE_KUBECTL="sudo k3s kubectl" ./scripts/incidents/incident.sh crashloopbac
 | `unbound-pvc` | automatic | `runbooks/unbound-pvc.md` |
 | `init-container-failure` | automatic | `runbooks/init-container-failure.md` |
 | `runtime-error` | automatic | `runbooks/runtime-error.md` |
+| `pod-pending` | automatic | `runbooks/pod-pending.md` |
+| `dns-resolution` | automatic | `runbooks/dns-resolution.md` |
+| `deployment-unavailable` | automatic | `runbooks/deployment-unavailable.md` |
+| `high-cpu` | automatic | `runbooks/high-cpu.md` |
+| `high-memory` | automatic | `runbooks/high-memory.md` |
+| `deployment-rollback` | automatic | `runbooks/deployment-rollback.md` |
+| `api-unavailable` | automatic | `runbooks/api-unavailable.md` |
+| `argocd-drift` | manual-only | `runbooks/argocd-out-of-sync.md` |
+| `argocd-degraded` | manual-only | `runbooks/argocd-degraded.md` |
+| `node-not-ready` | manual-only | `runbooks/node-not-ready.md` |
 
 ## Observability Validation
 

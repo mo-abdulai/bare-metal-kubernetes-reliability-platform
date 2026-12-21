@@ -1,6 +1,10 @@
 <!-- category: GitOps -->
 <!-- signals: rollback, bad deployment, Git revert -->
-<!-- last_updated: 2026-08-24 -->
+<!-- last_updated: 2026-12-09 -->
+<!-- reproducible: true -->
+<!-- reproduction_command: ./scripts/incidents/incident.sh deployment-rollback -->
+<!-- cleanup_command: ./scripts/incidents/cleanup.sh deployment-rollback -->
+<!-- expected_signals: New ReplicaSet Pod in ErrImagePull, old ReplicaSet still serving, stalled rollout -->
 # Runbook: Deployment Rollback
 
 ## Purpose
@@ -62,3 +66,32 @@ Escalate if the Git rollback is pushed but Argo CD cannot sync or the previous v
 - Use explicit image tags.
 - Keep deployment changes small and reviewable.
 - Validate rollback during Phase 9 GitOps exercises.
+
+## Reproduction / Validation
+
+This incident can be safely reproduced using the OpsPulse incident framework.
+
+Reproduction commands are intended only for the dedicated OpsPulse test namespace and must not be applied directly to production workloads.
+
+```bash
+./scripts/incidents/incident.sh deployment-rollback
+```
+
+Expected observations:
+
+- `kubectl rollout history` shows revision 1 (v1, known good) and revision 2 (v2, bad release).
+- Two ReplicaSets exist: the old one has `1/1` ready; the new one's Pod is in `ErrImagePull` or `ImagePullBackOff`.
+- The Deployment still reports `1` available because `maxUnavailable: 0` keeps v1 running.
+- `kubectl rollout status` does not complete and eventually reports the progress deadline.
+
+Practice:
+
+- Find the bad change: compare the image in each ReplicaSet with `kubectl get rs -o wide`.
+- Roll back with `kubectl rollout undo deployment/opspulse-chaos-deployment-rollback -n opspulse-chaos` and watch the bad Pod go away.
+- Explain why, for GitOps-owned workloads such as `opspulse-web`, you would revert in Git instead: Argo CD would undo a manual `rollout undo`.
+
+Cleanup:
+
+```bash
+./scripts/incidents/cleanup.sh deployment-rollback
+```

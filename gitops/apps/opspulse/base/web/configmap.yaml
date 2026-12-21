@@ -11,3 +11,4 @@ data:
   NEXT_PUBLIC_APP_VERSION: "v0.1.5"
   NEXT_PUBLIC_ENVIRONMENT: "bare-metal"
   OPSPULSE_API_URL: "http://opspulse-api:8000"
+  OPSPULSE_RUNNER_URL: "http://opspulse-runner:8000"

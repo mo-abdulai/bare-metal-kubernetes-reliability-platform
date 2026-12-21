@@ -1,0 +1,25 @@
+# Throwaway Argo CD Application for the argocd-degraded learning exercise.
+# Apply it by hand; delete it to remove everything it created (the finalizer prunes them).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opspulse-chaos-degraded
+  namespace: argocd
+  labels:
+    opspulse.io/incident-test: "true"
+    opspulse.io/scenario: "argocd-degraded"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:mo-abdulai/bare-metal-kubernetes-reliability-platform.git
+    targetRevision: main
+    path: scripts/incidents/manual/argocd-degraded
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: opspulse-chaos
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -64,3 +64,32 @@ Escalate if `homepi` cannot serve the Kubernetes API or if the node repeatedly l
 
 - Track filesystem and memory pressure.
 - Keep logging/monitoring components pinned away from constrained nodes where possible.
+
+## Reproduction / Validation
+
+This scenario is manual-only in the OpsPulse incident framework, because it takes a real node out of service. Show the guided steps with:
+
+```bash
+./scripts/incidents/incident.sh node-not-ready
+```
+
+Only practise this on the worker node `workpi`, never on `homepi`, which runs the Kubernetes API. Expect Pods on `workpi` to be rescheduled or evicted if the node stays NotReady for more than about 5 minutes.
+
+1. From `workpi`, stop the agent:
+
+   ```bash
+   sudo systemctl stop k3s-agent
+   ```
+
+2. From `homepi`, watch the node go `NotReady` after about 40 seconds:
+
+   ```bash
+   sudo k3s kubectl get nodes -w
+   ```
+
+3. Investigate with the Diagnostic Commands above. `describe node` shows `Ready=Unknown` and "Kubelet stopped posting node status".
+4. Recover by starting the agent on `workpi`, then verify that the node returns to `Ready`:
+
+   ```bash
+   sudo systemctl start k3s-agent
+   ```

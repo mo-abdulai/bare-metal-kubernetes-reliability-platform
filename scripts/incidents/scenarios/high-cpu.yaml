@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opspulse-chaos-high-cpu
+  namespace: opspulse-chaos
+  labels:
+    opspulse.io/incident-test: "true"
+    opspulse.io/scenario: "high-cpu"
+  annotations:
+    opspulse.io/purpose: "incident-reproduction"
+    opspulse.io/runbook: "high-cpu"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: opspulse-chaos-high-cpu
+  template:
+    metadata:
+      labels:
+        app: opspulse-chaos-high-cpu
+        opspulse.io/incident-test: "true"
+        opspulse.io/scenario: "high-cpu"
+      annotations:
+        opspulse.io/purpose: "incident-reproduction"
+        opspulse.io/runbook: "high-cpu"
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: cpu-burner
+          image: busybox:1.36
+          # Fault: a busy loop that never sleeps. The 250m limit caps it at a quarter
+          # of one core, so the container is throttled instead of starving the node.
+          command:
+            - sh
+            - -c
+            - |
+              echo "CPU_BURN_STARTED limit=250m"
+              while :; do :; done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+            limits:
+              cpu: 250m
+              memory: 32Mi

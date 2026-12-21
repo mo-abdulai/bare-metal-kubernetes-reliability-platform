@@ -1,0 +1,22 @@
+# Only the OpsPulse web pods may call the runner. Everything else in the cluster is refused.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opspulse-runner
+  namespace: opspulse
+  labels:
+    app.kubernetes.io/name: opspulse-runner
+spec:
+  podSelector:
+    matchLabels:
+      app: opspulse-runner
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opspulse-web
+      ports:
+        - protocol: TCP
+          port: 8000

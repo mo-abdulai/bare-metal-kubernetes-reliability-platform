@@ -1,6 +1,10 @@
 <!-- category: Workload Availability -->
 <!-- signals: DeploymentUnavailable, unavailable replicas, readiness failure -->
-<!-- last_updated: 2026-08-23 -->
+<!-- last_updated: 2026-12-08 -->
+<!-- reproducible: true -->
+<!-- reproduction_command: ./scripts/incidents/incident.sh deployment-unavailable -->
+<!-- cleanup_command: ./scripts/incidents/cleanup.sh deployment-unavailable -->
+<!-- expected_signals: 0/2 available replicas, ProgressDeadlineExceeded, readiness probe failure, not-ready endpoints -->
 # Runbook: Deployment Unavailable
 
 ## Purpose
@@ -59,3 +63,32 @@ Escalate if the unavailable Deployment is `opspulse-api`, `opspulse-web`, Promet
 
 - Keep deployment checks in validation docs.
 - Avoid reusing mutable tags during critical rollouts.
+
+## Reproduction / Validation
+
+This incident can be safely reproduced using the OpsPulse incident framework.
+
+Reproduction commands are intended only for the dedicated OpsPulse test namespace and must not be applied directly to production workloads.
+
+```bash
+./scripts/incidents/incident.sh deployment-unavailable
+```
+
+Expected observations:
+
+- Deployment `opspulse-chaos-deployment-unavailable` shows `0/2` ready and available.
+- Deployment condition `Progressing=False` with reason `ProgressDeadlineExceeded`.
+- Pods are `Running` but not Ready; events show readiness probe connection refused on port 8080.
+- The Service's endpoints list both Pods under `notReadyAddresses`, so it routes no traffic.
+
+Practice:
+
+- Start at the Deployment conditions, then work down to Pods and events.
+- Compare the container port with the readiness probe port.
+- Explain why the Pods are Running but the Deployment is still unavailable.
+
+Cleanup:
+
+```bash
+./scripts/incidents/cleanup.sh deployment-unavailable
+```
