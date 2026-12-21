@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
+  - chaos-namespace.yaml
   - api/rbac.yaml
   - api/configmap.yaml
   - api/deployment.yaml
@@ -9,6 +10,11 @@ resources:
   - web/configmap.yaml
   - web/deployment.yaml
   - web/service.yaml
+  - runner/rbac.yaml
+  - runner/configmap.yaml
+  - runner/deployment.yaml
+  - runner/service.yaml
+  - runner/networkpolicy.yaml
   - servicemonitor.yaml
 labels:
   - pairs:

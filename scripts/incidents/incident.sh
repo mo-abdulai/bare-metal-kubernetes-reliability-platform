@@ -58,6 +58,15 @@ Select scenario:
 13) Init Container Failure
 14) Runtime Error
 15) Argo CD Drift Detection
+16) Pod Pending
+17) DNS Resolution Failure
+18) Deployment Unavailable
+19) High CPU
+20) High Memory
+21) Deployment Rollback
+22) API Unavailable
+23) Argo CD Degraded
+24) Node NotReady
 
 q) Quit
 EOF
@@ -79,6 +88,15 @@ EOF
     13) SCENARIO="init-container-failure" ;;
     14) SCENARIO="runtime-error" ;;
     15) SCENARIO="argocd-drift" ;;
+    16) SCENARIO="pod-pending" ;;
+    17) SCENARIO="dns-resolution" ;;
+    18) SCENARIO="deployment-unavailable" ;;
+    19) SCENARIO="high-cpu" ;;
+    20) SCENARIO="high-memory" ;;
+    21) SCENARIO="deployment-rollback" ;;
+    22) SCENARIO="api-unavailable" ;;
+    23) SCENARIO="argocd-degraded" ;;
+    24) SCENARIO="node-not-ready" ;;
     q|Q) exit 0 ;;
     *) error "Invalid selection: ${selection}"; exit 1 ;;
   esac
@@ -162,6 +180,65 @@ wait_for_state() {
         observed="$(kubectl_cmd get pvc opspulse-chaos-unbound-pvc -n "${CHAOS_NAMESPACE}" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
         [[ "${observed}" == "Pending" ]] && printf '%s\n' "PVC Pending" && return 0
         ;;
+      pod-pending)
+        pod="$(pod_name_for "${scenario}")"
+        if [[ "${pod}" != "" ]]; then
+          observed="$(kubectl_cmd get pod "${pod}" -n "${CHAOS_NAMESPACE}" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+          if [[ "${observed}" == "Pending" ]] && kubectl_cmd get events -n "${CHAOS_NAMESPACE}" \
+            --field-selector "involvedObject.name=${pod},reason=FailedScheduling" -o name 2>/dev/null | grep -q .; then
+            printf '%s\n' "Pending (FailedScheduling)" && return 0
+          fi
+        fi
+        ;;
+      dns-resolution)
+        pod="$(pod_name_for "${scenario}")"
+        if [[ "${pod}" != "" ]] && kubectl_cmd logs "${pod}" -n "${CHAOS_NAMESPACE}" --tail=20 2>/dev/null | grep -q DNS_LOOKUP_FAILED; then
+          observed="$(kubectl_cmd get pod "${pod}" -n "${CHAOS_NAMESPACE}" -o jsonpath='{.status.containerStatuses[0].ready}' 2>/dev/null || true)"
+          [[ "${observed}" == "false" ]] && printf '%s\n' "DNS_LOOKUP_FAILED, Ready=false" && return 0
+          observed="DNS_LOOKUP_FAILED, waiting for Ready=false"
+        fi
+        ;;
+      deployment-unavailable)
+        observed="$(kubectl_cmd get deployment opspulse-chaos-deployment-unavailable -n "${CHAOS_NAMESPACE}" \
+          -o jsonpath='{.status.conditions[?(@.type=="Progressing")].reason}' 2>/dev/null || true)"
+        if [[ "${observed}" == "ProgressDeadlineExceeded" ]]; then
+          printf '%s\n' "0/2 available, ProgressDeadlineExceeded" && return 0
+        fi
+        ;;
+      high-cpu)
+        pod="$(pod_name_for "${scenario}")"
+        if [[ "${pod}" != "" ]]; then
+          observed="$(kubectl_cmd get pod "${pod}" -n "${CHAOS_NAMESPACE}" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+          if [[ "${observed}" == "Running" ]] && kubectl_cmd logs "${pod}" -n "${CHAOS_NAMESPACE}" --tail=5 2>/dev/null | grep -q CPU_BURN_STARTED; then
+            printf '%s\n' "Running, busy loop capped at 250m CPU" && return 0
+          fi
+        fi
+        ;;
+      high-memory)
+        pod="$(pod_name_for "${scenario}")"
+        if [[ "${pod}" != "" ]]; then
+          observed="$(kubectl_cmd get pod "${pod}" -n "${CHAOS_NAMESPACE}" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+          if [[ "${observed}" == "Running" ]] && kubectl_cmd logs "${pod}" -n "${CHAOS_NAMESPACE}" --tail=5 2>/dev/null | grep -q MEMORY_BALLAST_ALLOCATED; then
+            printf '%s\n' "Running, holding 96Mi of a 128Mi limit" && return 0
+          fi
+        fi
+        ;;
+      deployment-rollback)
+        observed="$(kubectl_cmd get pods -n "${CHAOS_NAMESPACE}" -l app=opspulse-chaos-deployment-rollback \
+          -o jsonpath='{.items[*].status.containerStatuses[0].state.waiting.reason}' 2>/dev/null || true)"
+        if [[ "${observed}" == *ErrImagePull* || "${observed}" == *ImagePullBackOff* ]]; then
+          local available
+          available="$(kubectl_cmd get deployment opspulse-chaos-deployment-rollback -n "${CHAOS_NAMESPACE}" -o jsonpath='{.status.availableReplicas}' 2>/dev/null || true)"
+          [[ "${available}" == "1" ]] && printf '%s\n' "v2 Pod stuck in image pull, v1 still serving (1 available)" && return 0
+        fi
+        ;;
+      api-unavailable)
+        if kubectl_cmd logs opspulse-chaos-api-client -n "${CHAOS_NAMESPACE}" --tail=5 2>/dev/null | grep -q API_HEALTH_FAILED; then
+          observed="$(kubectl_cmd get endpoints opspulse-chaos-api -n "${CHAOS_NAMESPACE}" -o jsonpath='{.subsets}' 2>/dev/null || true)"
+          [[ "${observed}" == "" ]] && printf '%s\n' "API scaled to 0, no endpoints, client logs API_HEALTH_FAILED" && return 0
+          observed="API_HEALTH_FAILED, waiting for empty endpoints"
+        fi
+        ;;
       init-container-failure)
         pod="$(pod_name_for "${scenario}")"
         observed="$(kubectl_cmd get pod "${pod}" -n "${CHAOS_NAMESPACE}" -o jsonpath='{.status.initContainerStatuses[0].state.waiting.reason}' 2>/dev/null || true)"
@@ -175,6 +252,22 @@ wait_for_state() {
   done
 
   return 1
+}
+
+post_apply() {
+  local scenario="$1"
+  case "${scenario}" in
+    deployment-rollback)
+      local deployment="deployment/opspulse-chaos-deployment-rollback"
+      info "Waiting for the known-good release (v1) to become available..."
+      kubectl_cmd rollout status "${deployment}" -n "${CHAOS_NAMESPACE}" --timeout="${DEFAULT_TIMEOUT}s"
+      info "Shipping the bad release (v2): an image tag that does not exist."
+      kubectl_cmd set image "${deployment}" -n "${CHAOS_NAMESPACE}" http=nginx:0.0.0-opspulse-bad-release
+      # Keep the value free of spaces: KUBECTL_CMD may run through ssh, which re-splits arguments.
+      kubectl_cmd annotate "${deployment}" -n "${CHAOS_NAMESPACE}" --overwrite \
+        kubernetes.io/change-cause=v2-bad-release-nginx:0.0.0-opspulse-bad-release
+      ;;
+  esac
 }
 
 print_result() {
@@ -260,6 +353,66 @@ EOF
     return 0
   fi
 
+  if [[ "${scenario}" == "argocd-degraded" ]]; then
+    cat <<EOF
+Scenario: $(scenario_title "${scenario}")
+
+This scenario is manual because it creates an Argo CD Application, which the
+runner is not allowed to do. Nothing was changed.
+
+1. Make sure scripts/incidents/manual/ is committed and pushed to main.
+
+2. Create the throwaway Application (it deploys a bad image into ${CHAOS_NAMESPACE}):
+
+sudo k3s kubectl apply -f scripts/incidents/manual/argocd-degraded-application.yaml
+
+3. Watch Sync go to Synced while Health goes Progressing, then Degraded (~1-2 min):
+
+sudo k3s kubectl get application opspulse-chaos-degraded -n argocd -w
+
+4. Investigate it with the runbook commands:
+
+sudo k3s kubectl describe application opspulse-chaos-degraded -n argocd
+sudo k3s kubectl get pods -n ${CHAOS_NAMESPACE} -l opspulse.io/scenario=argocd-degraded
+sudo k3s kubectl get events -n ${CHAOS_NAMESPACE} --sort-by=.lastTimestamp
+
+5. Practise the GitOps fix: change the image to nginx:1.27-alpine in
+scripts/incidents/manual/argocd-degraded/deployment.yaml, commit and push, and
+watch Health return to Healthy.
+
+Cleanup (the finalizer also deletes the Deployment it created):
+
+sudo k3s kubectl delete application opspulse-chaos-degraded -n argocd
+
+Runbook:
+$(runbook_path "${scenario}")
+EOF
+    return 0
+  fi
+
+  if [[ "${scenario}" == "node-not-ready" ]]; then
+    cat <<EOF
+Scenario: $(scenario_title "${scenario}")
+
+This scenario is manual because it takes a real node out of service. The
+framework never stops K3s itself. Nothing was changed.
+
+Safe read-only checks you can run now:
+
+sudo k3s kubectl get nodes -o wide
+sudo k3s kubectl describe node workpi | sed -n '/Conditions:/,/Addresses:/p'
+sudo k3s kubectl get pods -A -o wide --field-selector spec.nodeName=workpi
+
+To practise the full incident, follow the "Reproduction / Validation" section
+of the runbook. Only ever use the worker node (workpi), never homepi, which
+runs the Kubernetes API.
+
+Runbook:
+$(runbook_path "${scenario}")
+EOF
+    return 0
+  fi
+
   cat <<EOF
 Scenario: $(scenario_title "${scenario}")
 
@@ -305,6 +458,7 @@ run_scenario() {
   else
     apply_manifest "$(manifest_path "${scenario}")"
   fi
+  post_apply "${scenario}"
 
   if observed="$(wait_for_state "${scenario}" "${DEFAULT_TIMEOUT}")"; then
     success "Incident reproduced successfully."

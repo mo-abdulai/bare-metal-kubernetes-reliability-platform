@@ -1,6 +1,10 @@
 <!-- category: OpsPulse Application -->
 <!-- signals: API unavailable, opspulse-api, 5xx, backend connectivity failure -->
-<!-- last_updated: 2026-08-23 -->
+<!-- last_updated: 2026-12-09 -->
+<!-- reproducible: true -->
+<!-- reproduction_command: ./scripts/incidents/incident.sh api-unavailable -->
+<!-- cleanup_command: ./scripts/incidents/cleanup.sh api-unavailable -->
+<!-- expected_signals: API Deployment at 0 replicas, Service with no endpoints, API_HEALTH_FAILED client logs -->
 # Runbook: API Unavailable
 
 ## Purpose
@@ -60,3 +64,31 @@ Escalate if API failure hides concurrent cluster, metrics, or logging issues.
 
 - Keep API endpoint tests and RBAC validation current.
 - Avoid mutable tags during deployment.
+
+## Reproduction / Validation
+
+This incident can be safely reproduced using the OpsPulse incident framework.
+
+Reproduction commands are intended only for the dedicated OpsPulse test namespace and must not be applied directly to production workloads.
+
+```bash
+./scripts/incidents/incident.sh api-unavailable
+```
+
+Expected observations:
+
+- Deployment `opspulse-chaos-api` shows `0/0`: the API was scaled to zero.
+- `kubectl get endpoints opspulse-chaos-api -n opspulse-chaos` has no addresses.
+- Pod `opspulse-chaos-api-client` (standing in for the frontend) logs `API_HEALTH_FAILED` every 5 seconds.
+
+Practice:
+
+- Work from the symptom (client logs) back to the cause: Service, then endpoints, then Deployment.
+- Restore the API with `kubectl scale deployment opspulse-chaos-api -n opspulse-chaos --replicas=1`.
+- Verify recovery: the client logs switch to `API_HEALTH_OK` and the endpoints list a Pod IP.
+
+Cleanup:
+
+```bash
+./scripts/incidents/cleanup.sh api-unavailable
+```

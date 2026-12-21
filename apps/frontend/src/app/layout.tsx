@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('opspulse-theme');var m=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(!t&&m)){document.documentElement.classList.add('dark')}}catch(e){}",
+              "try{var t=localStorage.getItem('opspulse-theme');if(t!=='light'){document.documentElement.classList.add('dark')}}catch(e){}",
           }}
         />
         <AppShell>{children}</AppShell>

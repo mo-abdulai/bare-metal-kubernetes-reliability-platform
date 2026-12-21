@@ -1,6 +1,10 @@
 <!-- category: Resource Pressure -->
 <!-- signals: high cpu, CPU pressure -->
-<!-- last_updated: 2026-08-23 -->
+<!-- last_updated: 2026-12-09 -->
+<!-- reproducible: true -->
+<!-- reproduction_command: ./scripts/incidents/incident.sh high-cpu -->
+<!-- cleanup_command: ./scripts/incidents/cleanup.sh high-cpu -->
+<!-- expected_signals: CPU usage at the container limit, CFS throttling, CPU_BURN_STARTED log -->
 # Runbook: High CPU
 
 ## Purpose
@@ -55,3 +59,32 @@ Escalate if control-plane responsiveness degrades.
 ## Prevention
 
 - Use conservative resource requests and limits.
+
+## Reproduction / Validation
+
+This incident can be safely reproduced using the OpsPulse incident framework.
+
+Reproduction commands are intended only for the dedicated OpsPulse test namespace and must not be applied directly to production workloads.
+
+```bash
+./scripts/incidents/incident.sh high-cpu
+```
+
+Expected observations:
+
+- Pod `opspulse-chaos-high-cpu-*` is `Running` and Ready; nothing looks broken in `kubectl get pods`.
+- `kubectl top pods -n opspulse-chaos` shows it using about `250m`, exactly its CPU limit.
+- In Prometheus, `rate(container_cpu_cfs_throttled_periods_total{namespace="opspulse-chaos"}[5m])` is above zero.
+- Node CPU rises slightly, but the limit stops the loop from starving other workloads.
+
+Practice:
+
+- Find the top CPU consumer with `kubectl top pods -A --sort-by=cpu`.
+- Compare its usage with its requests and limits, and explain throttling versus node pressure.
+- Remediate by scaling it down: `kubectl scale deployment opspulse-chaos-high-cpu -n opspulse-chaos --replicas=0`, then confirm with `kubectl top`.
+
+Cleanup:
+
+```bash
+./scripts/incidents/cleanup.sh high-cpu
+```

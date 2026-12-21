@@ -1,0 +1,120 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opspulse-runner
+  namespace: opspulse
+  labels:
+    app: opspulse-runner
+    app.kubernetes.io/name: opspulse-runner
+    app.kubernetes.io/component: runner
+---
+# Full control over incident scenario resources, but only inside opspulse-chaos.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opspulse-runner-chaos
+  namespace: opspulse-chaos
+  labels:
+    app.kubernetes.io/name: opspulse-runner
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "configmaps", "persistentvolumeclaims", "resourcequotas"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Read-only lookups used by the scripts' state checks and cleanup confirmation (`get all,pvc,configmap,secret`).
+  - apiGroups: [""]
+    resources: ["endpoints", "events", "secrets", "replicationcontrollers", "pods/log"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opspulse-runner-chaos
+  namespace: opspulse-chaos
+  labels:
+    app.kubernetes.io/name: opspulse-runner
+subjects:
+  - kind: ServiceAccount
+    name: opspulse-runner
+    namespace: opspulse
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: opspulse-runner-chaos
+---
+# Cluster-scoped reads for preflight (Ready nodes) and labelling the chaos namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: opspulse-runner
+  labels:
+    app.kubernetes.io/name: opspulse-runner
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: ["opspulse-chaos"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: opspulse-runner
+  labels:
+    app.kubernetes.io/name: opspulse-runner
+subjects:
+  - kind: ServiceAccount
+    name: opspulse-runner
+    namespace: opspulse
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: opspulse-runner
+---
+# `kubectl cluster-info` (used by the scripts' preflight) lists services in kube-system.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opspulse-runner-cluster-info
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: opspulse-runner
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opspulse-runner-cluster-info
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/name: opspulse-runner
+subjects:
+  - kind: ServiceAccount
+    name: opspulse-runner
+    namespace: opspulse
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: opspulse-runner-cluster-info

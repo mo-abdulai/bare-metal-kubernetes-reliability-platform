@@ -62,3 +62,20 @@ Escalate if self-heal repeatedly fails or the drift affects monitoring, logging,
 - Use Git commits and pull requests for normal delivery.
 - Keep Argo Applications narrowly scoped.
 - Review prune/self-heal behavior before adding new resource paths.
+
+## Reproduction / Validation
+
+This scenario is manual-only in the OpsPulse incident framework, because it changes a real GitOps-owned workload. Show the guided steps with:
+
+```bash
+./scripts/incidents/incident.sh argocd-drift
+```
+
+Summary of the exercise:
+
+```bash
+sudo k3s kubectl scale deployment/opspulse-web -n opspulse --replicas=1
+sudo k3s kubectl get application opspulse -n argocd -w
+```
+
+Expect the Application to report `OutOfSync` briefly, then self-heal restores the replica count from Git. No cleanup is needed.

@@ -4,8 +4,10 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { CopyCommand } from "@/components/runbooks/copy-command";
+import { RunTerminal } from "@/components/runbooks/run-terminal";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getRunbook, OpsPulseApiError } from "@/lib/api/opspulse";
+import { getRunnerScenarioForRunbook } from "@/lib/api/runner";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +136,8 @@ export default async function RunbookDetailPage({ params }: RunbookDetailPagePro
     throw error;
   }
 
+  const runner = await getRunnerScenarioForRunbook(runbook.id);
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <Link href="/runbooks" className="inline-flex items-center gap-2 text-sm font-medium text-blue-700 hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-200">
@@ -163,6 +167,16 @@ export default async function RunbookDetailPage({ params }: RunbookDetailPagePro
           </div>
         ) : null}
       </section>
+
+      {runner ? (
+        <RunTerminal
+          scenarioId={runner.scenario.id}
+          scenarioTitle={runner.scenario.title}
+          expectedState={runner.scenario.expectedState}
+          runnable={runner.scenario.runnable}
+          enabled={runner.enabled}
+        />
+      ) : null}
 
       <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-surface-900">
         <div className="mb-4 flex items-center gap-2">

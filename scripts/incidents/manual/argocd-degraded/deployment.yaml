@@ -1,0 +1,34 @@
+# Desired state for the throwaway Argo CD Application in ../argocd-degraded-application.yaml.
+# Fault: the image tag does not exist, so Argo CD syncs it but health becomes Degraded.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opspulse-chaos-argocd-degraded
+  namespace: opspulse-chaos
+  labels:
+    opspulse.io/incident-test: "true"
+    opspulse.io/scenario: "argocd-degraded"
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 60
+  selector:
+    matchLabels:
+      app: opspulse-chaos-argocd-degraded
+  template:
+    metadata:
+      labels:
+        app: opspulse-chaos-argocd-degraded
+        opspulse.io/incident-test: "true"
+        opspulse.io/scenario: "argocd-degraded"
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: http
+          image: nginx:0.0.0-opspulse-bad-release
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 64Mi

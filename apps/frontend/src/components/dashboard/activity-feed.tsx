@@ -14,22 +14,22 @@ export function ActivityFeed({
   description = "Repository-backed project milestones, not live operational events.",
 }: ActivityFeedProps) {
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-surface-900">
-      <h2 className="text-base font-semibold text-slate-950 dark:text-slate-50">{title}</h2>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{description}</p>
+    <section className="rounded-xl border border-zinc-200/70 bg-white p-5 dark:border-white/[0.07] dark:bg-surface-900">
+      <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">{title}</p>
+      <p className="mt-1 text-xs text-zinc-500">{description}</p>
 
-      <ol className="mt-5 space-y-4">
+      <ol className="mt-4 space-y-3">
         {activity.map((item) => {
           const Icon = item.status === "completed" ? CheckCircle2 : FileText;
 
           return (
             <li key={item.id} className="flex gap-3">
-              <div className="mt-0.5 text-blue-700 dark:text-blue-300">
-                <Icon aria-hidden="true" className="h-5 w-5" />
+              <div className="mt-0.5 shrink-0 text-blue-500 dark:text-blue-400">
+                <Icon aria-hidden="true" className="h-4 w-4" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{item.title}</h3>
-                <p className="text-sm leading-6 text-slate-600 dark:text-slate-400">{item.detail}</p>
+                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{item.title}</p>
+                <p className="text-xs leading-relaxed text-zinc-500">{item.detail}</p>
               </div>
             </li>
           );

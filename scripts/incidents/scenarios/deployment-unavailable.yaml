@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opspulse-chaos-deployment-unavailable
+  namespace: opspulse-chaos
+  labels:
+    opspulse.io/incident-test: "true"
+    opspulse.io/scenario: "deployment-unavailable"
+  annotations:
+    opspulse.io/purpose: "incident-reproduction"
+    opspulse.io/runbook: "deployment-unavailable"
+spec:
+  replicas: 2
+  # Short deadline so the Deployment reports ProgressDeadlineExceeded quickly.
+  progressDeadlineSeconds: 30
+  selector:
+    matchLabels:
+      app: opspulse-chaos-deployment-unavailable
+  template:
+    metadata:
+      labels:
+        app: opspulse-chaos-deployment-unavailable
+        opspulse.io/incident-test: "true"
+        opspulse.io/scenario: "deployment-unavailable"
+      annotations:
+        opspulse.io/purpose: "incident-reproduction"
+        opspulse.io/runbook: "deployment-unavailable"
+    spec:
+      containers:
+        - name: http
+          image: nginx:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 80
+          # Fault: nginx listens on 80, but the probe checks 8080, so no replica ever becomes available.
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opspulse-chaos-deployment-unavailable
+  namespace: opspulse-chaos
+  labels:
+    opspulse.io/incident-test: "true"
+    opspulse.io/scenario: "deployment-unavailable"
+  annotations:
+    opspulse.io/purpose: "incident-reproduction"
+    opspulse.io/runbook: "deployment-unavailable"
+spec:
+  selector:
+    app: opspulse-chaos-deployment-unavailable
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

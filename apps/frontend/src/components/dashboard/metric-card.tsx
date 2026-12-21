@@ -3,15 +3,13 @@ import type { PlatformSummary } from "@/types/infrastructure";
 
 export function MetricCard({ item }: { item: PlatformSummary }) {
   return (
-    <article className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-surface-900">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-medium text-slate-600 dark:text-slate-400">{item.label}</h2>
-          <p className="mt-2 text-3xl font-semibold text-slate-950 dark:text-slate-50">{item.value}</p>
-        </div>
+    <article className="flex flex-col rounded-xl border border-zinc-200/70 bg-white p-5 dark:border-white/[0.07] dark:bg-surface-900">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">{item.label}</p>
         <StatusBadge status={item.state} />
       </div>
-      <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-400">{item.description}</p>
+      <p className="mt-4 font-mono text-4xl font-bold tabular-nums tracking-tight text-zinc-900 dark:text-zinc-100">{item.value}</p>
+      <p className="mt-2 text-xs leading-relaxed text-zinc-500 dark:text-zinc-500">{item.description}</p>
     </article>
   );
 }

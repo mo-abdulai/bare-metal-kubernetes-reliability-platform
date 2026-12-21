@@ -28,6 +28,14 @@ spec:
           envFrom:
             - configMapRef:
                 name: opspulse-web-config
+          env:
+            # Sent to the runner as X-Runner-Token when the optional secret exists.
+            - name: OPSPULSE_RUNNER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opspulse-runner-token
+                  key: token
+                  optional: true
           livenessProbe:
             httpGet:
               path: /api/health

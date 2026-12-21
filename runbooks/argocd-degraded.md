@@ -62,3 +62,30 @@ Escalate if the degraded Application owns monitoring, logging, or the OpsPulse A
 - Pin image versions.
 - Validate Kustomize and Helm rendering before merge.
 - Keep resource requests conservative for `workpi`.
+
+## Reproduction / Validation
+
+This scenario is manual-only in the OpsPulse incident framework, because it creates an Argo CD Application. Show the guided steps with:
+
+```bash
+./scripts/incidents/incident.sh argocd-degraded
+```
+
+Summary of the exercise:
+
+1. Commit and push `scripts/incidents/manual/` to `main`.
+2. Create the throwaway Application, which deploys an image tag that does not exist into `opspulse-chaos`:
+
+   ```bash
+   sudo k3s kubectl apply -f scripts/incidents/manual/argocd-degraded-application.yaml
+   sudo k3s kubectl get application opspulse-chaos-degraded -n argocd -w
+   ```
+
+3. Expect `Synced` with health `Progressing` and then `Degraded`, while the Pod sits in `ImagePullBackOff`.
+4. Fix it the GitOps way: correct the image in `scripts/incidents/manual/argocd-degraded/deployment.yaml`, then commit and push. Watch health return to `Healthy`.
+
+Cleanup (the Application's finalizer also deletes the Deployment it created):
+
+```bash
+sudo k3s kubectl delete application opspulse-chaos-degraded -n argocd
+```

@@ -1,6 +1,10 @@
 <!-- category: Resource Pressure -->
 <!-- signals: high memory, memory pressure -->
-<!-- last_updated: 2026-08-23 -->
+<!-- last_updated: 2026-12-09 -->
+<!-- reproducible: true -->
+<!-- reproduction_command: ./scripts/incidents/incident.sh high-memory -->
+<!-- cleanup_command: ./scripts/incidents/cleanup.sh high-memory -->
+<!-- expected_signals: Working set near the memory limit, no OOMKilled, MEMORY_BALLAST_ALLOCATED log -->
 # Runbook: High Memory
 
 ## Purpose
@@ -56,3 +60,32 @@ Escalate if high memory threatens `homepi` control-plane stability.
 ## Prevention
 
 - Keep heavyweight components on `homepi`.
+
+## Reproduction / Validation
+
+This incident can be safely reproduced using the OpsPulse incident framework.
+
+Reproduction commands are intended only for the dedicated OpsPulse test namespace and must not be applied directly to production workloads.
+
+```bash
+./scripts/incidents/incident.sh high-memory
+```
+
+Expected observations:
+
+- Pod `opspulse-chaos-high-memory-*` is `Running` with `0` restarts.
+- `kubectl top pods -n opspulse-chaos` shows about `96-100Mi` against a `128Mi` limit.
+- In Prometheus, `container_memory_working_set_bytes` divided by the limit is about 75%.
+- There is no OOMKilled event yet: this is the warning stage before the `oomkilled` scenario.
+
+Practice:
+
+- Find the top memory consumer with `kubectl top pods -A --sort-by=memory`.
+- Work out how much headroom is left before the container would be OOMKilled.
+- Explain why memory in a `medium: Memory` emptyDir counts against the container's limit.
+
+Cleanup:
+
+```bash
+./scripts/incidents/cleanup.sh high-memory
+```

@@ -41,6 +41,7 @@ manifest_valid() {
 script_syntax() {
   bash -n "${SCRIPT_DIR}/incident.sh" &&
     bash -n "${SCRIPT_DIR}/cleanup.sh" &&
+    bash -n "${SCRIPT_DIR}/status.sh" &&
     bash -n "${SCRIPT_DIR}/validate.sh" &&
     bash -n "${SCRIPT_DIR}/lib/common.sh" &&
     bash -n "${SCRIPT_DIR}/lib/checks.sh" &&
@@ -53,6 +54,7 @@ if command -v shellcheck >/dev/null 2>&1; then
   check "shellcheck" shellcheck \
     "${SCRIPT_DIR}/incident.sh" \
     "${SCRIPT_DIR}/cleanup.sh" \
+    "${SCRIPT_DIR}/status.sh" \
     "${SCRIPT_DIR}/validate.sh" \
     "${SCRIPT_DIR}/lib/common.sh" \
     "${SCRIPT_DIR}/lib/checks.sh" \
@@ -69,7 +71,13 @@ for scenario in "${SCENARIOS[@]}"; do
   check "${scenario} manifest parses or is manual-only" manifest_valid "${scenario}"
 done
 
-if grep -R --exclude validate.sh -nE 'delete namespace (opspulse|monitoring|logging)|reboot|systemctl stop|k3s-killall|/etc|iptables|nft ' "${SCRIPT_DIR}"; then
+risky_commands="$(grep -R --exclude validate.sh -nE 'delete namespace (opspulse|monitoring|logging)|reboot|systemctl stop|k3s-killall|iptables|nft ' "${SCRIPT_DIR}" || true)"
+# Every /etc path is checked on its own. The only one allowed is reading
+# /etc/resolv.conf inside the dns-resolution test Pod.
+risky_etc_paths="$(grep -R --exclude validate.sh -noE '/etc[A-Za-z0-9._/-]*' "${SCRIPT_DIR}" | grep -vE ':/etc/resolv\.conf$' || true)"
+if [[ "${risky_commands}" != "" || "${risky_etc_paths}" != "" ]]; then
+  [[ "${risky_commands}" != "" ]] && printf '%s\n' "${risky_commands}"
+  [[ "${risky_etc_paths}" != "" ]] && printf '%s\n' "${risky_etc_paths}"
   error "Risky command pattern found in scripts/incidents."
   failures=$((failures + 1))
 else

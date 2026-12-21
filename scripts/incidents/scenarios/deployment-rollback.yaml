@@ -1,0 +1,57 @@
+# The manifest is the known-good release (v1). After it is available,
+# incident.sh ships a bad release (v2) with `kubectl set image`.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opspulse-chaos-deployment-rollback
+  namespace: opspulse-chaos
+  labels:
+    opspulse.io/incident-test: "true"
+    opspulse.io/scenario: "deployment-rollback"
+  annotations:
+    opspulse.io/purpose: "incident-reproduction"
+    opspulse.io/runbook: "deployment-rollback"
+    kubernetes.io/change-cause: "v1-known-good-nginx:1.27-alpine"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Keep the old Pod serving until a new one is Ready, like a real production rollout.
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: opspulse-chaos-deployment-rollback
+  template:
+    metadata:
+      labels:
+        app: opspulse-chaos-deployment-rollback
+        opspulse.io/incident-test: "true"
+        opspulse.io/scenario: "deployment-rollback"
+      annotations:
+        opspulse.io/purpose: "incident-reproduction"
+        opspulse.io/runbook: "deployment-rollback"
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: http
+          image: nginx:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 3
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 64Mi

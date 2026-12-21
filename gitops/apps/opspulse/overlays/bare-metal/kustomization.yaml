@@ -9,6 +9,9 @@ images:
   - name: opspulse-web
     newName: nurud43/opspulse-web
     newTag: v0.1.5
+  - name: opspulse-runner
+    newName: nurud43/opspulse-runner
+    newTag: v0.1.0
 replicas:
   - name: opspulse-api
     count: 2

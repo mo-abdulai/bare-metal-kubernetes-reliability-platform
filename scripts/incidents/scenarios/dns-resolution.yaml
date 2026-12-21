@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: opspulse-chaos-dns-resolution
+  namespace: opspulse-chaos
+  labels:
+    opspulse.io/incident-test: "true"
+    opspulse.io/scenario: "dns-resolution"
+  annotations:
+    opspulse.io/purpose: "incident-reproduction"
+    opspulse.io/runbook: "dns-resolution"
+spec:
+  restartPolicy: Always
+  # Fault: the Pod ignores cluster DNS and uses an unreachable nameserver
+  # (192.0.2.1 is TEST-NET-1, reserved for documentation, never answers).
+  # CoreDNS itself is untouched.
+  dnsPolicy: "None"
+  dnsConfig:
+    nameservers:
+      - 192.0.2.1
+    searches:
+      - opspulse-chaos.svc.cluster.local
+      - svc.cluster.local
+      - cluster.local
+    options:
+      - name: timeout
+        value: "2"
+      - name: attempts
+        value: "1"
+  containers:
+    - name: dns-client
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - |
+          while true; do
+            if timeout 5 nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
+              echo "DNS_LOOKUP_OK kubernetes.default.svc.cluster.local"
+            else
+              echo "DNS_LOOKUP_FAILED kubernetes.default.svc.cluster.local via $(grep nameserver /etc/resolv.conf | head -1)"
+            fi
+            sleep 5
+          done
+      readinessProbe:
+        exec:
+          command: ["sh", "-c", "timeout 4 nslookup kubernetes.default.svc.cluster.local"]
+        initialDelaySeconds: 2
+        periodSeconds: 10
+        timeoutSeconds: 6
+      resources:
+        requests:
+          cpu: 5m
+          memory: 16Mi
+        limits:
+          cpu: 20m
+          memory: 32Mi

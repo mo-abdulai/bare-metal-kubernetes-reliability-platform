@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opspulse-runner
+  namespace: opspulse
+  labels:
+    app: opspulse-runner
+    app.kubernetes.io/name: opspulse-runner
+    app.kubernetes.io/component: runner
+    app.kubernetes.io/part-of: bare-metal-kubernetes-reliability-platform
+spec:
+  # Exactly one replica: run state and the one-run-at-a-time lock live in memory.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: opspulse-runner
+  template:
+    metadata:
+      labels:
+        app: opspulse-runner
+        app.kubernetes.io/name: opspulse-runner
+        app.kubernetes.io/component: runner
+    spec:
+      serviceAccountName: opspulse-runner
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: opspulse-runner
+          image: opspulse-runner
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: opspulse-runner-config
+          env:
+            # Optional shared secret; create it with:
+            # kubectl create secret generic opspulse-runner-token -n opspulse --from-literal=token=<value>
+            - name: RUNNER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opspulse-runner-token
+                  key: token
+                  optional: true
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1001
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
